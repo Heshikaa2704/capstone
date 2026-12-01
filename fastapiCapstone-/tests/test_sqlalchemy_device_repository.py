@@ -57,6 +57,12 @@ def finish_unit_of_work(unit_of_work: Generator[Session, None, None]) -> None:
 		next(unit_of_work)
 
 
+def test_application_database_path_is_independent_of_working_directory() -> None:
+	expected_path = Path(database.__file__).resolve().parents[2] / "netpulse.db"
+
+	assert Path(database.engine.url.database) == expected_path
+
+
 def test_repository_implements_device_and_alert_operations(
 	session_factory: sessionmaker[Session],
 ) -> None:
