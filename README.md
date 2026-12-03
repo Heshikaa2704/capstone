@@ -34,6 +34,21 @@ Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for the interactiv
 
 Run the asynchronous probe demo with `python -m examples.async_probe_demo` and the temporary SQLite CRUD demo with `python -m examples.sqlite_crud_demo`. Neither demo changes the application database.
 
+Run `python scripts/seed_devices.py` from the project root to add the 15 demo devices. The script skips records whose name or IP address is already present, never overwrites existing devices, and reports inserted and skipped counts. New devices receive UUID string IDs.
+
+## Dashboard
+
+With the API running on `127.0.0.1:8000`, start the React dashboard in another terminal:
+
+```bash
+cd frontend
+npm install
+npm run build
+npm run dev
+```
+
+Open the Vite URL shown in the terminal. The development server proxies `/devices` to the FastAPI application; the dashboard uses the returned records for the inventory and summary counts.
+
 Uvicorn is the ASGI server for the FastAPI application; ASGI supports async endpoints unlike the older synchronous WSGI interface. The probe's synchronous SQLAlchemy lookup runs inside an async handler as a small-lab trade-off; production code should use a synchronous route or an async database driver.
 
 ## Logging and tracing
