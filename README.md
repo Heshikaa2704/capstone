@@ -35,6 +35,8 @@ Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for the interactiv
 
 Device types are `router`, `switch`, or `server`; IP addresses must be IPv4. Status defaults to `online` when omitted during registration.
 
+`GET /devices` accepts optional `status`, `device_type`, and case-insensitive name `search` filters. Results are sorted by device ID before pagination. `limit` must be between 1 and 100 and `offset` must be nonnegative. Without either parameter, all matches are returned; an offset without a limit uses a default page size of 20.
+
 ## Tests
 
 Run the service tests from the project root:

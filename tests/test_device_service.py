@@ -3,6 +3,7 @@ import pytest
 from app.models import DeviceCreate
 from app.repositories.device_repository import InMemoryDeviceRepository
 from app.services.device_service import (
+    DEFAULT_PAGE_SIZE,
     DeviceAlreadyExistsError,
     DeviceNotFoundError,
     DeviceService,
@@ -35,6 +36,28 @@ def test_registration(service_and_repository) -> None:
     assert service.get_device("router-01") == device
     assert service.get("router-01") == device
     assert service.list() == [device]
+
+
+def test_list_filters_and_paginates_in_id_order(service_and_repository) -> None:
+    service, _ = service_and_repository
+    for index in reversed(range(25)):
+        service.register(DeviceCreate(
+            device_id=f"device-{index:02d}",
+            name=f"Cisco {index}" if index % 2 == 0 else f"Other {index}",
+            device_type="router" if index % 2 == 0 else "switch",
+            ip_address=f"192.168.1.{index + 1}",
+            status="offline" if index % 2 == 0 else "online",
+        ))
+
+    assert len(service.list()) == 25
+    assert len(service.list(offset=0)) == DEFAULT_PAGE_SIZE
+    assert [device.device_id for device in service.list(limit=2, offset=5)] == [
+        "device-05", "device-06"
+    ]
+    filtered = service.list(status="offline", device_type="router", search="cIsCo")
+    assert [device.device_id for device in filtered] == [
+        f"device-{index:02d}" for index in range(0, 25, 2)
+    ]
 
 
 def test_empty_device_summary(service_and_repository) -> None:

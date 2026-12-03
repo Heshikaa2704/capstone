@@ -10,6 +10,9 @@ from app.models import (
 from app.repositories.contracts import DeviceRepository
 
 
+DEFAULT_PAGE_SIZE = 20
+
+
 class DeviceAlreadyExistsError(Exception):
 	pass
 
@@ -35,8 +38,25 @@ class DeviceService:
 		)
 		return self._repository.add_device(response)
 
-	def list(self) -> list[DeviceResponse]:
-		return self._repository.list_devices()
+	def list(
+		self,
+		status: DeviceStatus | None = None,
+		device_type: DeviceType | None = None,
+		search: str | None = None,
+		limit: int | None = None,
+		offset: int | None = None,
+	) -> list[DeviceResponse]:
+		devices = self._repository.list_devices()
+		devices = [
+			device for device in devices
+			if (status is None or device.status == status)
+			and (device_type is None or device.device_type == device_type)
+			and (search is None or search.casefold() in device.name.casefold())
+		]
+		devices.sort(key=lambda device: device.device_id)
+		start = offset or 0
+		page_size = limit if limit is not None else (DEFAULT_PAGE_SIZE if offset is not None else None)
+		return devices[start:start + page_size] if page_size is not None else devices
 
 	def get_device_summary(self) -> DeviceSummaryResponse:
 		devices = self._repository.list_devices()
