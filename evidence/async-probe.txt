@@ -1,0 +1,4 @@
+Sequential results: [{'device_id': 'router-01', 'reachable': True, 'simulated': True}, {'device_id': 'switch-01', 'reachable': True, 'simulated': True}, {'device_id': 'server-01', 'reachable': True, 'simulated': True}]
+Sequential elapsed: 0.601 seconds
+Concurrent results: [{'device_id': 'router-01', 'reachable': True, 'simulated': True}, {'device_id': 'switch-01', 'reachable': True, 'simulated': True}, {'device_id': 'server-01', 'reachable': True, 'simulated': True}]
+Concurrent elapsed: 0.200 seconds

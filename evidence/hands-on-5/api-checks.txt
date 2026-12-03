@@ -1,0 +1,7 @@
+GET /devices: 15 total, 11 online, 4 offline; sorted by ID
+Filters: 4 offline, 5 routers, 2 Cisco matches
+Pagination: limit=5&offset=5 and offset-only passed
+?limit=0: HTTP 422
+?limit=101: HTTP 422
+?offset=-1: HTTP 422
+X-Request-ID preserved

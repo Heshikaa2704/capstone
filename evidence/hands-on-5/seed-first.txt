@@ -1,0 +1,16 @@
+2026-12-03 07:01:20 [info     ] device_registered              device_id=20aa7db8-31c6-4748-bbfb-e0bb3f9f4fc9
+2026-12-03 07:01:20 [info     ] device_registered              device_id=66f4551a-d7b9-4b24-a02d-f0c425504cec
+2026-12-03 07:01:20 [info     ] device_registered              device_id=9f3aabb1-1abc-4e1e-865f-c5ba1ed11554
+2026-12-03 07:01:20 [info     ] device_registered              device_id=e92617d3-18ef-4e94-adc0-3a5bcceb3d02
+2026-12-03 07:01:20 [info     ] device_registered              device_id=a161399d-0c31-4b90-b07b-2b0e4d18e446
+2026-12-03 07:01:20 [info     ] device_registered              device_id=31d6ac20-1c66-4417-b5c5-1c711cb7c119
+2026-12-03 07:01:20 [info     ] device_registered              device_id=d4d95677-9350-4b40-a4c8-8a4db9f10e14
+2026-12-03 07:01:20 [info     ] device_registered              device_id=ed512ca1-36ed-4746-a060-a5e48e047e13
+2026-12-03 07:01:20 [info     ] device_registered              device_id=2bceb14e-7416-4b39-9eb4-753056406768
+2026-12-03 07:01:20 [info     ] device_registered              device_id=3e45571f-f08c-4783-b75f-638884254c91
+2026-12-03 07:01:20 [info     ] device_registered              device_id=7f63c4df-5fb7-48a3-9e7c-57602de75118
+2026-12-03 07:01:20 [info     ] device_registered              device_id=cd61e00e-c993-4056-99cc-833aedc87690
+2026-12-03 07:01:20 [info     ] device_registered              device_id=fe0aac16-8849-464c-ad59-6c484ae06dee
+2026-12-03 07:01:20 [info     ] device_registered              device_id=3564e273-c2c2-4081-9655-706ef5f51362
+2026-12-03 07:01:20 [info     ] device_registered              device_id=2c990c72-7172-4033-b615-89ae42292ad6
+Inserted: 15; skipped: 0
