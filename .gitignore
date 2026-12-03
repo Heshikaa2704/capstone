@@ -25,6 +25,7 @@ dist/
 *.egg-info/
 
 # Local configuration and logs
+netpulse.db
 .env
 .env.*
 !.env.example

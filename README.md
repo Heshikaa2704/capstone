@@ -1,8 +1,8 @@
 # Device API
 
-A small modular FastAPI service for registering and managing network devices. Routes handle HTTP requests, the service layer applies device rules, the repository keeps data in memory, and the events module creates alerts when a device goes offline.
+A small modular FastAPI service for registering and managing network devices. Routes handle HTTP requests, the service layer applies device rules, the repository stores records in SQLite, and the events module creates alerts when a device goes offline.
 
-Device and alert data is stored only in process memory and shared across requests. Restarting the server clears both collections. No database is required.
+Device and alert data is stored in `netpulse.db` in the project root and persists across server restarts. A status change and its offline alert are committed or rolled back together. The in-memory repository remains available for isolated tests.
 
 ## Setup
 
@@ -24,11 +24,23 @@ uvicorn app.main:app --reload
 
 Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for the interactive Swagger UI. The generated OpenAPI document is at [http://127.0.0.1:8000/openapi.json](http://127.0.0.1:8000/openapi.json).
 
+Run the asynchronous probe demo with `python -m examples.async_probe_demo` and the temporary SQLite CRUD demo with `python -m examples.sqlite_crud_demo`. Neither demo changes the application database.
+
+Uvicorn is the ASGI server for the FastAPI application; ASGI supports async endpoints unlike the older synchronous WSGI interface. The probe's synchronous SQLAlchemy lookup runs inside an async handler as a small-lab trade-off; production code should use a synchronous route or an async database driver.
+
+## Logging and tracing
+
+Application events are JSON records with fields such as `event`, `level`, `timestamp`, `request_id`, and `device_id`. A request ID identifies one HTTP request; a device ID identifies the device across requests. Each response has an `X-Request-ID` header; safe client-supplied values of 1-64 letters, numbers, underscores, or hyphens are accepted, and other values are replaced.
+
+INFO records successful operations and request completion, WARNING records handled 404/409 errors, and ERROR records unexpected failures with stack locations but no exception messages. Request bodies and query strings are not logged. Exact case-insensitive fields named `password`, `token`, `api_key`, `authorization`, or `secret` are masked. Redaction is a last-resort safety net; do not log request bodies, personal data, nested secrets, or credentials. Uvicorn startup and access logs retain their normal format.
+
 ## Endpoints
 
 - `POST /devices` registers a device and returns `201`.
 - `GET /devices` lists registered devices.
+- `GET /devices/summary` returns device totals, status counts, and sorted unique device types.
 - `GET /devices/{device_id}` retrieves a device.
+- `GET /devices/{device_id}/probe` returns a simulated reachability result without changing device state.
 - `PATCH /devices/{device_id}/status` updates a device to `online` or `offline`.
 - `GET /alerts` lists offline alerts. An alert is created when an existing device changes from `online` to `offline`.
 - `GET /health` returns `{"status":"ok"}`.
