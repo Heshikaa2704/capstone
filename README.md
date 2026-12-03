@@ -4,6 +4,14 @@ A small modular FastAPI service for registering and managing network devices. Ro
 
 Device and alert data is stored in `netpulse.db` in the project root and persists across server restarts. A status change and its offline alert are committed or rolled back together. The in-memory repository remains available for isolated tests.
 
+The earlier remote project is preserved in `fastapiCapstone-/`; it is a separate snapshot with its own database path. The current application is at the repository root.
+
+## Architecture
+
+NetPulse is one deployable modular monolith: one FastAPI application runs under Uvicorn, while packages separate HTTP routes, domain rules, storage and alert events. Routes expose HTTP contracts, `DeviceService` enforces business rules, repositories own persistence, and `events.py` creates transition alerts. The in-memory repository remains available for isolated Hands-on 2 tests; the running Hands-on 3 app uses SQLite, intentionally replacing the earlier reset-on-restart behavior.
+
+FastAPI generates `/openapi.json` from registered routes and their Pydantic request and response models. Swagger UI at `/docs` renders that OpenAPI schema and provides interactive requests.
+
 ## Setup
 
 From the project root, create and activate a virtual environment, then install the dependencies:
