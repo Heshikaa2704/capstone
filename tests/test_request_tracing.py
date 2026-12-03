@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+import sys
 from io import StringIO
 
 import pytest
@@ -12,6 +13,7 @@ from sqlalchemy.orm import sessionmaker
 from app import main as main_module
 from app.db.database import get_session
 from app.dependencies import get_device_service
+from app.logging_config import SafeASGIErrorFilter
 
 
 @pytest.fixture
@@ -34,7 +36,7 @@ def client_and_logs(tmp_path, monkeypatch):
     main_module.app.dependency_overrides[get_session] = override_session
     stream = StringIO()
     try:
-        with TestClient(main_module.app) as client:
+        with TestClient(main_module.app, raise_server_exceptions=False) as client:
             handler = next(handler for handler in logging.getLogger("app").handlers if getattr(handler, "_netpulse_json_handler", False))
             original_stream = handler.stream
             handler.setStream(stream)
@@ -87,3 +89,20 @@ def test_redaction_and_safe_unexpected_error(client_and_logs):
     events = [json.loads(line) for line in output.splitlines()]
     assert any(event.get("token") == "***" and event.get("device_id") == "router-01" for event in events)
     assert any(event.get("event") == "request_failed" and event.get("stack") and event.get("request_id") == "trace-500" for event in events)
+
+    with TestClient(main_module.app) as raising_client:
+        with pytest.raises(RuntimeError, match="DEMO-SECRET-IN-EXCEPTION"):
+            raising_client.get("/devices/failure")
+
+
+def test_uvicorn_asgi_traceback_does_not_log_exception_message():
+    try:
+        raise RuntimeError("DEMO-SECRET-IN-EXCEPTION")
+    except RuntimeError:
+        record = logging.LogRecord(
+            "uvicorn.error", logging.ERROR, __file__, 1,
+            "Exception in ASGI application\n", (), sys.exc_info(),
+        )
+    assert SafeASGIErrorFilter().filter(record)
+    assert record.exc_info is None
+    assert "DEMO-SECRET-IN-EXCEPTION" not in logging.Formatter().format(record)

@@ -32,7 +32,7 @@ Uvicorn is the ASGI server for the FastAPI application; ASGI supports async endp
 
 Application events are JSON records with fields such as `event`, `level`, `timestamp`, `request_id`, and `device_id`. A request ID identifies one HTTP request; a device ID identifies the device across requests. Each response has an `X-Request-ID` header; safe client-supplied values of 1-64 letters, numbers, underscores, or hyphens are accepted, and other values are replaced.
 
-INFO records successful operations and request completion, WARNING records handled 404/409 errors, and ERROR records unexpected failures with stack locations but no exception messages. Request bodies and query strings are not logged. Exact case-insensitive fields named `password`, `token`, `api_key`, `authorization`, or `secret` are masked. Redaction is a last-resort safety net; do not log request bodies, personal data, nested secrets, or credentials. Uvicorn startup and access logs retain their normal format.
+INFO records successful operations and request completion, WARNING records handled 404/409 errors, and ERROR records unexpected failures with stack locations but no exception messages. Errors are re-raised for FastAPI to handle; Uvicorn's duplicate ASGI traceback is suppressed to avoid exposing exception messages. Request bodies and query strings are not logged. Exact case-insensitive fields named `password`, `token`, `api_key`, `authorization`, or `secret` are masked. Redaction is a last-resort safety net; do not log request bodies, personal data, nested secrets, or credentials. Uvicorn startup and access logs retain their normal format.
 
 ## Endpoints
 

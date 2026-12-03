@@ -51,9 +51,7 @@ async def request_tracing_middleware(request: Request, call_next):
 			for frame in traceback.extract_tb(error.__traceback__)
 		]
 		logger.error("request_failed", error_type=type(error).__name__, stack=stack)
-		return PlainTextResponse(
-			"Internal Server Error", status_code=500, headers={"X-Request-ID": request_id}
-		)
+		raise
 	finally:
 		route = request.scope.get("route")
 		logger.info(
@@ -78,6 +76,13 @@ async def device_not_found_handler(
 ) -> JSONResponse:
 	logger.warning("device_not_found", error_type=type(error).__name__, device_id=error.device_id)
 	return JSONResponse(status_code=404, content={"detail": str(error)})
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, error: Exception) -> PlainTextResponse:
+	request_id = getattr(request.state, "request_id", None)
+	headers = {"X-Request-ID": request_id} if request_id else {}
+	return PlainTextResponse("Internal Server Error", status_code=500, headers=headers)
 
 
 app.include_router(devices_router)

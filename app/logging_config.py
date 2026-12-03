@@ -9,6 +9,16 @@ SENSITIVE_FIELDS = {"password", "token", "api_key", "authorization", "secret"}
 _configured = False
 
 
+class SafeASGIErrorFilter(logging.Filter):
+	def filter(self, record: logging.LogRecord) -> bool:
+		if record.getMessage() == "Exception in ASGI application\n" and record.exc_info:
+			record.msg = "Exception in ASGI application (see request_failed event)"
+			record.args = ()
+			record.exc_info = None
+			record.exc_text = None
+		return True
+
+
 def redact_sensitive_fields(
 	logger: Any, method_name: str, event_dict: MutableMapping[str, Any]
 ) -> MutableMapping[str, Any]:
@@ -39,6 +49,9 @@ def configure_logging() -> None:
 	app_logger = logging.getLogger("app")
 	app_logger.setLevel(logging.INFO)
 	app_logger.propagate = False
+	server_logger = logging.getLogger("uvicorn.error")
+	if not any(isinstance(item, SafeASGIErrorFilter) for item in server_logger.filters):
+		server_logger.addFilter(SafeASGIErrorFilter())
 	if not any(getattr(handler, "_netpulse_json_handler", False) for handler in app_logger.handlers):
 		handler = logging.StreamHandler()
 		handler.setLevel(logging.INFO)
