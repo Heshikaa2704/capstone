@@ -11,9 +11,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app import main as main_module
-from app.db.database import get_session
+from app.db.database import Base, get_session
+from app.db.models import UserRow
 from app.dependencies import get_device_service
 from app.logging_config import SafeASGIErrorFilter
+from app.security import create_access_token
 
 
 @pytest.fixture
@@ -21,6 +23,9 @@ def client_and_logs(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}", connect_args={"check_same_thread": False})
     factory = sessionmaker(bind=engine, autoflush=False)
     monkeypatch.setattr(main_module, "engine", engine)
+    Base.metadata.create_all(engine)
+    with factory.begin() as session:
+        session.add(UserRow(id=1, username="test-admin", hashed_password="unused", role="admin"))
 
     def override_session():
         session = factory()
@@ -37,6 +42,7 @@ def client_and_logs(tmp_path, monkeypatch):
     stream = StringIO()
     try:
         with TestClient(main_module.app, raise_server_exceptions=False) as client:
+            client.headers.update({"Authorization": f"Bearer {create_access_token(1)}"})
             handler = next(handler for handler in logging.getLogger("app").handlers if getattr(handler, "_netpulse_json_handler", False))
             original_stream = handler.stream
             handler.setStream(stream)
@@ -83,6 +89,9 @@ def test_redaction_and_safe_unexpected_error(client_and_logs):
     response = client.get("/devices/failure", headers={"X-Request-ID": "trace-500"})
     assert response.status_code == 500
     assert response.headers["X-Request-ID"] == "trace-500"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
     output = stream.getvalue()
     assert "DEMO-TOKEN" not in output
     assert "DEMO-SECRET-IN-EXCEPTION" not in output
@@ -91,6 +100,7 @@ def test_redaction_and_safe_unexpected_error(client_and_logs):
     assert any(event.get("event") == "request_failed" and event.get("stack") and event.get("request_id") == "trace-500" for event in events)
 
     with TestClient(main_module.app) as raising_client:
+        raising_client.headers.update({"Authorization": f"Bearer {create_access_token(1)}"})
         with pytest.raises(RuntimeError, match="DEMO-SECRET-IN-EXCEPTION"):
             raising_client.get("/devices/failure")
 

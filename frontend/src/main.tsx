@@ -6,10 +6,11 @@ import '@fontsource/dm-sans/600.css'
 import '@fontsource/dm-sans/700.css'
 import '@fontsource/ibm-plex-mono/400.css'
 import './dashboard.css'
-import App from './Inventory.tsx'
+import App from './App.tsx'
+import { AuthProvider } from './AuthContext.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <AuthProvider><App /></AuthProvider>
   </StrictMode>,
 )

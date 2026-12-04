@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Activity, Cable, CircleAlert, Network, Plus, Router, Search, Server } from 'lucide-react'
+import { Activity, Cable, CircleAlert, LogOut, Network, Plus, Router, Search, Server } from 'lucide-react'
+import { ApiError } from './api'
+import { useAuth } from './AuthContext'
 
 type Device = {
   device_id: string
@@ -12,7 +14,7 @@ type Device = {
 
 type LoadState =
   | { kind: 'loading' }
-  | { kind: 'error' }
+  | { kind: 'error'; message: string }
   | { kind: 'ready'; devices: Device[] }
 
 type Analytics = {
@@ -26,11 +28,19 @@ type Analytics = {
   latest_alerts: { id: number; device_id: string; name: string; message: string; timestamp: string }[]
 }
 
-type AnalyticsState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: Analytics }
+type AnalyticsState = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: Analytics }
 
 const deviceIcons = { router: Router, switch: Cable, server: Server }
 
+function requestError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 403) return 'You do not have permission to perform this action.'
+  if (error instanceof ApiError && error.status === 422) return 'Check the submitted fields and try again.'
+  if (error instanceof ApiError && error.status === 409) return 'A device with this ID already exists.'
+  return 'Unable to complete the request. Please try again.'
+}
+
 function Inventory() {
+  const { user, logout, request } = useAuth()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [analytics, setAnalytics] = useState<AnalyticsState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -40,37 +50,37 @@ function Inventory() {
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
+  const [statusError, setStatusError] = useState('')
+  const [updating, setUpdating] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch('/devices', { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error('Unable to load devices')
-        return response.json() as Promise<Device[]>
-      })
+    request<Device[]>('/devices', { signal: controller.signal })
       .then((devices) => {
         if (!Array.isArray(devices)) throw new Error('Invalid device response')
         setState({ kind: 'ready', devices })
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setState({ kind: 'error' })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setState({ kind: 'error', message: requestError(error) })
       })
     return () => controller.abort()
-  }, [attempt])
+  }, [attempt, request])
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch('/analytics/devices', { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error('Unable to load analytics')
-        return response.json() as Promise<Analytics>
-      })
+    request<Analytics>('/analytics/devices', { signal: controller.signal })
       .then((data) => setAnalytics({ kind: 'ready', data }))
-      .catch(() => {
-        if (!controller.signal.aborted) setAnalytics({ kind: 'error' })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setAnalytics({ kind: 'error', message: requestError(error) })
       })
     return () => controller.abort()
-  }, [attempt])
+  }, [attempt, request])
+
+  function refresh() {
+    setState({ kind: 'loading' })
+    setAnalytics({ kind: 'loading' })
+    setAttempt((value) => value + 1)
+  }
 
   async function registerDevice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -79,24 +89,34 @@ function Inventory() {
     setSaving(true)
     setFormError('')
     try {
-      const response = await fetch('/devices', {
+      await request<Device>('/devices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(Object.fromEntries(fields.entries())),
       })
-      if (!response.ok) {
-        if (response.status === 409) throw new Error('A device with this ID already exists.')
-        throw new Error('Unable to register device. Check the fields and try again.')
-      }
       form.reset()
       setShowForm(false)
-      setState({ kind: 'loading' })
-      setAnalytics({ kind: 'loading' })
-      setAttempt((value) => value + 1)
+      refresh()
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Unable to register device.')
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setFormError(requestError(error))
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function updateStatus(device: Device, status: Device['status']) {
+    if (device.status === status) return
+    setUpdating(device.device_id)
+    setStatusError('')
+    try {
+      await request<Device>(`/devices/${encodeURIComponent(device.device_id)}/status`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
+      })
+      refresh()
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setStatusError(requestError(error))
+    } finally {
+      setUpdating('')
     }
   }
 
@@ -119,7 +139,7 @@ function Inventory() {
           <h1>NetPulse</h1>
           <p>Network Monitoring Dashboard</p>
         </div>
-        <div className="topbar-label"><span className="topbar-dot" /> INVENTORY</div>
+        <div className="account"><div><strong>{user?.username}</strong><span>{user?.role}</span></div><button type="button" className="logout-button" onClick={logout} title="Log out"><LogOut size={16} aria-hidden="true" /> Log out</button></div>
       </header>
 
       <section className="metrics" aria-label="Device summary">
@@ -135,7 +155,7 @@ function Inventory() {
       <section className="analytics" aria-labelledby="analytics-title">
         <div className="section-heading"><div><p className="eyebrow">INSIGHTS</p><h2 id="analytics-title">Device Analytics</h2></div></div>
         {analytics.kind === 'loading' && <div className="analytics-state" role="status">Loading analytics...</div>}
-        {analytics.kind === 'error' && <div className="analytics-state error-state" role="alert">Unable to load analytics. <button type="button" onClick={() => { setAnalytics({ kind: 'loading' }); setAttempt((value) => value + 1) }}>Try again</button></div>}
+        {analytics.kind === 'error' && <div className="analytics-state error-state" role="alert">{analytics.message} <button type="button" onClick={refresh}>Try again</button></div>}
         {data && <>
           <div className="bar-legend"><span><i className="legend-online" />Online</span><span><i className="legend-offline" />Offline</span></div>
           <div className="bars">
@@ -161,18 +181,19 @@ function Inventory() {
             <p className="eyebrow">OVERVIEW</p>
             <h2 id="inventory-title">Device Inventory</h2>
           </div>
-          <div className="heading-actions">{state.kind === 'ready' && <span className="device-count">{filteredDevices.length} {filteredDevices.length === 1 ? 'device' : 'devices'}</span>}<button className="primary-button" type="button" onClick={() => { setShowForm(!showForm); setFormError('') }}><Plus size={16} aria-hidden="true" />{showForm ? 'Cancel' : 'Add Device'}</button></div>
+          <div className="heading-actions">{state.kind === 'ready' && <span className="device-count">{filteredDevices.length} {filteredDevices.length === 1 ? 'device' : 'devices'}</span>}{user?.role === 'admin' && <button className="primary-button" type="button" onClick={() => { setShowForm(!showForm); setFormError('') }}><Plus size={16} aria-hidden="true" />{showForm ? 'Cancel' : 'Add Device'}</button>}</div>
         </div>
 
-        {showForm && <form className="device-form" onSubmit={registerDevice}>
+        {user?.role === 'admin' && showForm && <form className="device-form" onSubmit={registerDevice}>
           <label>Device ID<input name="device_id" required /></label><label>Device name<input name="name" required /></label><label>Device type<select name="device_type"><option value="router">Router</option><option value="switch">Switch</option><option value="server">Server</option></select></label><label>IP address<input name="ip_address" required placeholder="192.168.1.1" /></label><label>Status<select name="status"><option value="online">Online</option><option value="offline">Offline</option></select></label><button className="primary-button" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Register device'}</button>{formError && <p className="form-error" role="alert">{formError}</p>}
         </form>}
         <div className="filters"><label className="search-field"><Search size={16} aria-hidden="true" /><span className="sr-only">Search device names</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search devices" /></label><label><span className="sr-only">Status filter</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All statuses</option><option value="online">Online</option><option value="offline">Offline</option></select></label><label><span className="sr-only">Device type filter</span><select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}><option value="">All types</option><option value="router">Router</option><option value="switch">Switch</option><option value="server">Server</option></select></label><button className="clear-button" type="button" onClick={() => { setSearch(''); setStatusFilter(''); setTypeFilter('') }}>Clear Filters</button></div>
+        {statusError && <p className="status-error" role="alert">{statusError}</p>}
         {state.kind === 'loading' && <div className="state" role="status">Loading devices...</div>}
         {state.kind === 'error' && (
           <div className="state error-state" role="alert">
             <CircleAlert size={20} aria-hidden="true" />
-            <div><strong>Unable to load devices</strong><p>Check that the API is running, then try again.</p></div>
+            <div><strong>Unable to load devices</strong><p>{state.message}</p></div>
             <button type="button" onClick={() => { setState({ kind: 'loading' }); setAttempt((value) => value + 1) }}>Try again</button>
           </div>
         )}
@@ -190,7 +211,7 @@ function Inventory() {
                       <td className="device-name">{device.name}</td>
                       <td><span className="device-type"><Icon size={14} aria-hidden="true" />{device.device_type}</span></td>
                       <td className="device-ip">{device.ip_address}</td>
-                      <td><span className={`status status-${device.status}`}><span aria-hidden="true" />{device.status}</span></td>
+                      <td>{user?.role === 'admin' ? <select className="status-select" aria-label={`Change status for ${device.name}`} value={device.status} disabled={Boolean(updating)} onChange={(event) => void updateStatus(device, event.target.value as Device['status'])}><option value="online">Online</option><option value="offline">Offline</option></select> : <span className={`status status-${device.status}`}><span aria-hidden="true" />{device.status}</span>}</td>
                     </tr>
                   )
                 })}

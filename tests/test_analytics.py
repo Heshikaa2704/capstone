@@ -6,8 +6,9 @@ from sqlalchemy.orm import sessionmaker
 
 from app import main as main_module
 from app.db.database import Base, get_session
-from app.db.models import AlertRow, DeviceRow
+from app.db.models import AlertRow, DeviceRow, UserRow
 from app.repositories.analytics_repository import device_analytics
+from app.security import create_access_token
 from scripts.seed_alerts import DEMO_MESSAGES, cleanup_alerts, seed_alerts
 
 
@@ -38,6 +39,9 @@ def test_empty_analytics_endpoint(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'empty.db'}", connect_args={"check_same_thread": False})
     factory = sessionmaker(bind=engine)
     monkeypatch.setattr(main_module, "engine", engine)
+    Base.metadata.create_all(engine)
+    with factory.begin() as session:
+        session.add(UserRow(id=1, username="test-admin", hashed_password="unused", role="admin"))
 
     def override_session():
         with factory() as session:
@@ -46,7 +50,7 @@ def test_empty_analytics_endpoint(tmp_path, monkeypatch):
     main_module.app.dependency_overrides[get_session] = override_session
     try:
         with TestClient(main_module.app) as client:
-            response = client.get("/analytics/devices", headers={"X-Request-ID": "analytics-test"})
+            response = client.get("/analytics/devices", headers={"X-Request-ID": "analytics-test", "Authorization": f"Bearer {create_access_token(1)}"})
         assert response.status_code == 200
         assert response.headers["X-Request-ID"] == "analytics-test"
         assert response.json() == {"total_devices": 0, "online_count": 0, "offline_count": 0, "device_groups": [], "total_alerts": 0, "alerts_per_device": [], "repeated_alert_devices": [], "latest_alerts": []}

@@ -6,3 +6,6 @@ httpx
 httpx2
 structlog
 SQLAlchemy>=2,<3
+PyJWT>=2,<3
+pwdlib[argon2]>=0.4,<1
+python-dotenv>=1,<2

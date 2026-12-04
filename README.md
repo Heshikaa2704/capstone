@@ -4,6 +4,8 @@ A small modular FastAPI service for registering and managing network devices. Ro
 
 Device and alert data is stored in `netpulse.db` in the project root and persists across server restarts. A status change and its offline alert are committed or rolled back together. The in-memory repository remains available for isolated tests.
 
+Hands-on 9 adds the [security assessment](SECURITY_ASSESSMENT.md), a `users` table, JWT login, and server-side role checks. The table is created on application startup without replacing existing tables. Usernames are unique, roles are restricted to `admin` or `viewer`, and user creation timestamps are stored in UTC.
+
 The earlier remote project is preserved in `fastapiCapstone-/`; it is a separate snapshot with its own database path. The current application is at the repository root.
 
 ## Architecture
@@ -21,6 +23,12 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
+
+On first startup, if no `JWT_SECRET_KEY` is provided in the environment or project `.env`, the application generates a random key in the ignored `.env` file. Keep this file private and back it up separately from source. An explicitly configured key must be at least 32 bytes; provision a strong shared key before starting multiple workers or deploying. Rotating it invalidates existing tokens. `.env.example` lists supported variables without containing a real key. `CORS_ORIGINS` is a comma-separated list of explicit frontend origins; defaults are `http://127.0.0.1:5173` and `http://localhost:5173`.
+
+Passwords are stored as salted Argon2 hashes and checked against the submitted password; hashes are not reversible credentials. JWTs are signed with HS256, not encrypted: the signature verifies integrity while the 30-minute expiration limits token lifetime. Do not put secrets in JWT claims. Each request reloads the user and current role, so disabling or deleting a user and changing a role take effect immediately. Tokens are not individually revocable. Use HTTPS, protect the signing key, and add an appropriate login rate limit before deployment.
+
+For local demonstration, set `DEMO_ADMIN_PASSWORD` and `DEMO_VIEWER_PASSWORD` privately in the ignored `.env` file, each 12-1024 characters. Never put passwords in chat, committed files, screenshots, or command-line arguments. Run `python -m scripts.seed_users` twice: it creates active `demo_admin` and `demo_viewer` accounts if missing and skips existing usernames without changing their hashes, roles, or active status. A skipped account may have different credentials or permissions and must be checked separately. Changing `.env` passwords does not reset existing accounts. These accounts are for local practice only.
 
 ## Run
 
@@ -49,6 +57,8 @@ npm run dev
 
 Open the Vite URL shown in the terminal. The development server proxies `/devices` to the FastAPI application; the dashboard uses the returned records for the inventory and summary counts.
 
+The React application starts at a login screen and calls `/auth/login`, followed by `/auth/me`. The access token and profile live only in memory; a browser refresh or logout clears the session and requires another login. A 401 returns to login, while a 403 displays a permission error. Admins can register devices and change status; viewers have read-only controls. The backend remains the authorization boundary. The Vite proxy also forwards `/auth` and `/alerts` to the API. Successful login requires the local accounts to be provisioned first.
+
 The dashboard also proxies `/analytics` and displays grouped device counts, alert counts, devices with repeated alerts, and the latest alert per device. The analytics endpoint counts all alert rows; per-device results include only alerts whose device exists. Latest alerts are ordered by timestamp and then ID. SQLite has no declared foreign key on `alerts.device_id`.
 
 To demonstrate alert analytics with existing devices, run `python scripts/seed_alerts.py`. It creates four distinctly marked demo alerts, with two for one router when available, and skips existing demo messages on subsequent runs. Every invocation first backs up the database using SQLite's backup API to the ignored `backups/` directory and prints the path. To remove only those four exact demo messages, run `python scripts/seed_alerts.py --cleanup`; it also creates a backup first. Do not remove the backup until it is no longer needed. No device rows or unmarked alerts are modified.
@@ -62,6 +72,12 @@ Application events are JSON records with fields such as `event`, `level`, `times
 INFO records successful operations and request completion, WARNING records handled 404/409 errors, and ERROR records unexpected failures with stack locations but no exception messages. Errors are re-raised for FastAPI to handle; Uvicorn's duplicate ASGI traceback is suppressed to avoid exposing exception messages. Request bodies and query strings are not logged. Exact case-insensitive fields named `password`, `token`, `api_key`, `authorization`, or `secret` are masked. Redaction is a last-resort safety net; do not log request bodies, personal data, nested secrets, or credentials. Uvicorn startup and access logs retain their normal format.
 
 ## Endpoints
+
+- Public: `GET /health`, `POST /auth/login`, `/docs`, and `/openapi.json`.
+- Authenticated admin or viewer: `GET /auth/me`, all `GET /devices` routes including the simulated probe, `GET /alerts`, and `GET /analytics/devices`.
+- Admin only: `POST /devices` and `PATCH /devices/{device_id}/status`.
+
+`POST /auth/login` accepts JSON with `username` and `password`, and returns an access token and bearer token type. Send the token as `Authorization: Bearer <token>` on protected requests. Missing or invalid credentials produce a generic 401 with `WWW-Authenticate: Bearer`; insufficient role produces 403. The user profile never includes a password hash.
 
 - `POST /devices` registers a device and returns `201`.
 - `GET /devices` lists registered devices.
