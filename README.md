@@ -49,6 +49,10 @@ npm run dev
 
 Open the Vite URL shown in the terminal. The development server proxies `/devices` to the FastAPI application; the dashboard uses the returned records for the inventory and summary counts.
 
+The dashboard also proxies `/analytics` and displays grouped device counts, alert counts, devices with repeated alerts, and the latest alert per device. The analytics endpoint counts all alert rows; per-device results include only alerts whose device exists. Latest alerts are ordered by timestamp and then ID. SQLite has no declared foreign key on `alerts.device_id`.
+
+To demonstrate alert analytics with existing devices, run `python scripts/seed_alerts.py`. It creates four distinctly marked demo alerts, with two for one router when available, and skips existing demo messages on subsequent runs. Every invocation first backs up the database using SQLite's backup API to the ignored `backups/` directory and prints the path. To remove only those four exact demo messages, run `python scripts/seed_alerts.py --cleanup`; it also creates a backup first. Do not remove the backup until it is no longer needed. No device rows or unmarked alerts are modified.
+
 Uvicorn is the ASGI server for the FastAPI application; ASGI supports async endpoints unlike the older synchronous WSGI interface. The probe's synchronous SQLAlchemy lookup runs inside an async handler as a small-lab trade-off; production code should use a synchronous route or an async database driver.
 
 ## Logging and tracing
@@ -66,6 +70,7 @@ INFO records successful operations and request completion, WARNING records handl
 - `GET /devices/{device_id}/probe` returns a simulated reachability result without changing device state.
 - `PATCH /devices/{device_id}/status` updates a device to `online` or `offline`.
 - `GET /alerts` lists offline alerts. An alert is created when an existing device changes from `online` to `offline`.
+- `GET /analytics/devices` returns device and alert analytics, including devices with no alerts and the latest alert per matching device.
 - `GET /health` returns `{"status":"ok"}`.
 
 Device types are `router`, `switch`, or `server`; IP addresses must be IPv4. Status defaults to `online` when omitted during registration.

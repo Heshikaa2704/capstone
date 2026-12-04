@@ -26,6 +26,7 @@ dist/
 
 # Local configuration and logs
 netpulse.db
+backups/
 .env
 .env.*
 !.env.example
